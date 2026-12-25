@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  upiId        String?
+  avatarColor  String   @default("#0D9488")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedTrips    Trip[]         @relation("TripOwner")
+  memberships   Member[]
+  refreshTokens RefreshToken[]
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Trip {
+  id           String   @id @default(cuid())
+  name         String
+  destination  String
+  startDate    String
+  endDate      String
+  baseCurrency String   @default("INR")
+  budgetPaise  Int?
+  coverGradient String  @default("from-emerald-600 via-teal-600 to-cyan-700")
+  inviteCode   String   @unique
+  ownerId      String
+  owner        User     @relation("TripOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  members      Member[]
+  familyGroups FamilyGroup[]
+  expenses     Expense[]
+  payments     Payment[]
+
+  @@index([ownerId])
+}
+
+model FamilyGroup {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  name      String
+  createdAt DateTime @default(now())
+
+  members Member[]
+
+  @@index([tripId])
+}
+
+model Member {
+  id            String       @id @default(cuid())
+  tripId        String
+  trip          Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name          String
+  avatarColor   String       @default("#0D9488")
+  initials      String
+  phone         String?
+  email         String?
+  upiId         String?
+  upiQrImage    String?
+  role          String       @default("MEMBER") // OWNER | MEMBER
+  familyGroupId String?
+  familyGroup   FamilyGroup? @relation(fields: [familyGroupId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  paidExpenses  ExpensePayer[]
+  expenseSplits ExpenseSplit[]
+  paymentsFrom  Payment[]      @relation("PaymentFrom")
+  paymentsTo    Payment[]      @relation("PaymentTo")
+
+  @@index([tripId])
+  @@index([userId])
+}
+
+model Expense {
+  id                String   @id @default(cuid())
+  tripId            String
+  trip              Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  description       String
+  category          String   @default("other")
+  totalPaise        Int
+  originalCurrency  String   @default("INR")
+  originalAmount    Float
+  exchangeRateToINR Float    @default(1)
+  date              String
+  notes             String?
+  splitType         String   @default("EQUAL") // EQUAL | SHARES | EXACT | PERCENT
+  createdById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  payers ExpensePayer[]
+  splits ExpenseSplit[]
+
+  @@index([tripId])
+  @@index([date])
+}
+
+model ExpensePayer {
+  id          String  @id @default(cuid())
+  expenseId   String
+  expense     Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amountPaise Int
+
+  @@index([expenseId])
+  @@index([memberId])
+}
+
+model ExpenseSplit {
+  id         String  @id @default(cuid())
+  expenseId  String
+  expense    Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId   String
+  member     Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amountPaise Int
+  isIncluded Boolean @default(true)
+  weight     Float?
+  percentage Float?
+
+  @@index([expenseId])
+  @@index([memberId])
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  tripId        String
+  trip          Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  fromMemberId  String
+  fromMember    Member   @relation("PaymentFrom", fields: [fromMemberId], references: [id], onDelete: Cascade)
+  toMemberId    String
+  toMember      Member   @relation("PaymentTo", fields: [toMemberId], references: [id], onDelete: Cascade)
+  amountPaise   Int
+  date          String
+  notes         String?
+  paymentMethod String   @default("UPI") // UPI | CASH | NET_BANKING | OTHER
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@index([tripId])
+}
